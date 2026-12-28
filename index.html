@@ -26,6 +26,7 @@ h1{margin:0;font-size:28px}
 #armer{background:#c62828}
 #desarmer{background:#2e7d32}
 .b:active{transform:scale(.97);opacity:.85}
+.b:disabled{background:#55575f!important;color:#c9cad1;opacity:.6}
 #msg{text-align:center;min-height:1.4em;color:var(--d);font-size:16px}
 small{text-align:center;color:var(--d)}
 </style>
@@ -37,7 +38,7 @@ small{text-align:center;color:var(--d)}
   <button class="b" id="armer">🔒 Armer</button>
   <button class="b" id="desarmer">🏠 Désarmer</button>
   <div id="msg"></div>
-  <small>par Mouloud · v1</small>
+  <small>par Mouloud · v1.1</small>
 </main>
 <script>
 const SUJET = "https://ntfy.sh/mouloud-maison-7k3q";
@@ -46,6 +47,8 @@ function montrer(m, t) {
   const arme = /part|armer/i.test(m) && !/rentr|sarm/i.test(m);
   id("icone").textContent = arme ? "🔒" : "🏠";
   id("mot").textContent = arme ? "Armé : maison vide" : "Désarmé : tu es à la maison";
+  id("armer").disabled = arme;
+  id("desarmer").disabled = !arme;
   id("etat").style.outline = "3px solid " + (arme ? "#c62828" : "#2e7d32");
   id("quand").textContent = t ? "Depuis " + new Date(t * 1000).toLocaleString("fr-CA", {weekday: "long", hour: "2-digit", minute: "2-digit"}) : "";
 }
@@ -59,7 +62,7 @@ function lire() {
 }
 function envoyer(mot) {
   id("msg").textContent = "Envoi…";
-  fetch(SUJET, {method: "POST", body: mot}).then(r => {
+  fetch(SUJET + "/publish?message=" + encodeURIComponent(mot)).then(r => {
     if (!r.ok) throw 0;
     id("msg").textContent = "C'est fait. L'ESP l'applique en moins de 20 secondes.";
     if (navigator.vibrate) navigator.vibrate(60);
