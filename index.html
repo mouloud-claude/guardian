@@ -57,7 +57,7 @@ small{text-align:center;color:var(--d)}
   <button class="b" id="armer">🔒 Armer</button>
   <button class="b" id="desarmer">🏠 Désarmer</button>
   <div id="msg"></div>
-  <small>par Mouloud · v1.2</small>
+  <small>par Mouloud · v1.3</small>
 </main>
 <script>
 const id = n => document.getElementById(n);
@@ -107,7 +107,7 @@ function envoyer(action, arme) {
     if (!j.ok) throw 0;
     attendu = arme;
     id("armer").disabled = id("desarmer").disabled = true;
-    id("msg").textContent = "Ordre envoyé. L'ESP obéit en moins de 30 secondes…";
+    id("msg").textContent = "Ordre envoyé. L'ESP obéit dans environ 20 secondes…";
     setTimeout(() => { if (attendu !== null) { attendu = null; id("msg").textContent = "L'ESP n'a pas encore répondu. Regarde le point vert."; lire(); } }, 75000);
   }).catch(() => { id("msg").textContent = "Échec : vérifie ta connexion ou ⚙."; });
 }
