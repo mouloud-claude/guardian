@@ -33,6 +33,16 @@ h1{margin:0;font-size:28px}
 .b:disabled{background:#55575f!important;color:#c9cad1;opacity:.6}
 #msg{text-align:center;min-height:1.4em;color:var(--d);font-size:16px}
 small{text-align:center;color:var(--d)}
+#bair{background:var(--c);border-radius:22px;padding:18px}
+#bair .l{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#bair b{font-size:19px}
+#pct{font-size:26px;font-weight:700}
+#jauge{height:12px;border-radius:6px;background:var(--f);margin:12px 0 18px;overflow:hidden}
+#jauge i{display:block;height:100%;width:0;border-radius:6px;background:#43a047;transition:width .4s}
+#ts{font-size:16px}
+#seuil{width:100%;height:40px;margin:4px 0 0;accent-color:#e95420}
+#seuil:disabled{opacity:.4}
+#bair .e{display:flex;justify-content:space-between;color:var(--d);font-size:14px}
 #reglages{display:none;background:var(--c);border-radius:18px;padding:16px;flex-direction:column;gap:10px}
 #reglages input{user-select:text;-webkit-user-select:text;width:100%;padding:12px;border-radius:10px;border:1px solid #555;background:var(--f);color:var(--t);font:inherit;font-size:16px}
 #reglages button{background:#e95420;color:#fff;border:0;border-radius:12px;padding:12px;font:inherit}
@@ -54,16 +64,23 @@ small{text-align:center;color:var(--d)}
       <div>Air<span id="air">–</span></div>
     </div>
   </section>
+  <section id="bair">
+    <div class="l"><b id="ta">Air</b><span id="pct">–</span></div>
+    <div id="jauge"><i></i></div>
+    <div id="ts">Seuil d'alerte</div>
+    <input id="seuil" type="range" min="10" max="150" step="5" value="25" disabled aria-label="Seuil d'alerte de l'air">
+    <div class="e"><span>Alerte vite</span><span>Alerte tard</span></div>
+  </section>
   <button class="b" id="armer">🔒 Armer</button>
   <button class="b" id="desarmer">🏠 Désarmer</button>
   <div id="msg"></div>
-  <small>par Mouloud · v1.3</small>
+  <small>par Mouloud · v1.4</small>
 </main>
 <script>
 const id = n => document.getElementById(n);
 const lireR = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
 const ecrireR = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-let attendu = null;
+let attendu = null, seuilAttendu = null, bouge = false;
 function adresse(extra) {
   const u = lireR("guardian.url"), c = lireR("guardian.cle");
   if (!u || !c) return null;
@@ -74,6 +91,22 @@ function duree(s) {
   if (s < 60) return "il y a " + s + " s";
   if (s < 3600) return "il y a " + Math.floor(s / 60) + " min";
   return "il y a " + Math.floor(s / 3600) + " h " + Math.floor(s / 60) % 60 + " min";
+}
+function texteSeuil(s) { id("ts").textContent = "Alerte à +" + s + " %" + (seuilAttendu !== null ? " (envoi à l'ESP…)" : ""); }
+function montrerAir(e, vivant) {
+  if (seuilAttendu !== null && e.seuil === seuilAttendu) { seuilAttendu = null; id("msg").textContent = "✅ Nouveau seuil : +" + e.seuil + " %"; }
+  const c = id("seuil"), barre = id("jauge").firstElementChild;
+  c.disabled = !e.seuil;
+  if (!e.seuil) { id("ta").textContent = "Air"; id("pct").textContent = "–"; id("ts").textContent = "Le seuil apparaîtra avec l'ESP v1.5"; barre.style.width = 0; return; }
+  if (!bouge && seuilAttendu === null) c.value = e.seuil;
+  if (!bouge) texteSeuil(Number(c.value));
+  if (!vivant || !e.normal || e.air === null) { id("ta").textContent = vivant ? "Le capteur chauffe (3 minutes)" : "Air : pas de nouvelles"; id("pct").textContent = "–"; id("pct").style.color = ""; barre.style.width = 0; return; }
+  const h = Math.round((e.air - e.normal) / e.normal * 100), r = h / e.seuil;
+  const coul = r >= 1 ? "#e53935" : r >= .6 ? "#fb8c00" : "#43a047";
+  id("ta").textContent = r >= 1 ? "Ça sent quelque chose !" : r >= .6 ? "L'air change" : "Air normal";
+  id("pct").textContent = (h > 0 ? "+" : "") + h + " %";
+  id("pct").style.color = barre.style.background = coul;
+  barre.style.width = Math.max(4, Math.min(100, r * 100)) + "%";
 }
 function montrer(j) {
   const e = j.esp, age = Math.round((j.maintenant - e.quand) / 1000);
@@ -87,6 +120,7 @@ function montrer(j) {
   const mv = e.mouv < 0 ? -1 : e.mouv + age;
   id("mouv").textContent = duree(mv);
   id("air").textContent = e.air === null ? "–" : e.air;
+  montrerAir(e, vivant);
   if (attendu !== null && arme === attendu) { attendu = null; id("msg").textContent = "✅ C'est fait : l'ESP a obéi."; if (navigator.vibrate) navigator.vibrate(60); }
   id("armer").disabled = attendu !== null || arme;
   id("desarmer").disabled = attendu !== null || !arme;
@@ -113,6 +147,18 @@ function envoyer(action, arme) {
 }
 id("armer").onclick = () => envoyer("armer", true);
 id("desarmer").onclick = () => envoyer("desarmer", false);
+id("seuil").oninput = () => { bouge = true; texteSeuil(Number(id("seuil").value)); };
+id("seuil").onchange = () => {
+  bouge = false;
+  const v = Number(id("seuil").value), a = adresse("&action=seuil&v=" + v);
+  if (!a) return;
+  seuilAttendu = v; texteSeuil(v);
+  fetch(a, { cache: "no-store" }).then(r => r.json()).then(j => {
+    if (!j.ok) throw 0;
+    id("msg").textContent = "Seuil envoyé. L'ESP le prend dans environ 20 secondes…";
+    setTimeout(() => { if (seuilAttendu === v) { seuilAttendu = null; id("msg").textContent = "L'ESP n'a pas encore pris le seuil. Regarde le point vert."; lire(); } }, 75000);
+  }).catch(() => { seuilAttendu = null; id("msg").textContent = "Le seuil n'est pas parti : vérifie ta connexion ou le pont."; lire(); });
+};
 id("rg").onclick = () => { const r = id("reglages"); r.style.display = r.style.display === "flex" ? "none" : "flex"; };
 id("url").value = lireR("guardian.url"); id("cle").value = lireR("guardian.cle");
 id("ok").onclick = () => { ecrireR("guardian.url", id("url").value.trim()); ecrireR("guardian.cle", id("cle").value.trim()); id("reglages").style.display = "none"; lire(); };
