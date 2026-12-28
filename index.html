@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Guardian">
+<link rel="apple-touch-icon" href="icone.png">
+<title>Guardian</title>
+<style>
+:root{--f:#111216;--c:#1f2128;--t:#f4f4f6;--d:#9a9ca8}
+.clair{--f:#f2f2f5;--c:#fff;--t:#17181c;--d:#5f6170}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{margin:0;min-height:100vh;background:var(--f);color:var(--t);font:18px -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+main{max-width:460px;margin:auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:28px}
+#th{background:var(--c);color:var(--t);border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:15px}
+#etat{background:var(--c);border-radius:22px;padding:26px 18px;text-align:center}
+#icone{font-size:64px;line-height:1}
+#mot{font-size:24px;font-weight:600;margin-top:10px}
+#quand{color:var(--d);font-size:15px;margin-top:6px}
+.b{border:0;border-radius:24px;padding:34px 10px;font:inherit;font-size:30px;font-weight:700;color:#fff}
+#armer{background:#c62828}
+#desarmer{background:#2e7d32}
+.b:active{transform:scale(.97);opacity:.85}
+#msg{text-align:center;min-height:1.4em;color:var(--d);font-size:16px}
+small{text-align:center;color:var(--d)}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>🛡️ Guardian</h1><button id="th">Clair / sombre</button></header>
+  <section id="etat"><div id="icone">…</div><div id="mot">Lecture…</div><div id="quand"></div></section>
+  <button class="b" id="armer">🔒 Armer</button>
+  <button class="b" id="desarmer">🏠 Désarmer</button>
+  <div id="msg"></div>
+  <small>par Mouloud · v1</small>
+</main>
+<script>
+const SUJET = "https://ntfy.sh/mouloud-maison-7k3q";
+const id = n => document.getElementById(n);
+function montrer(m, t) {
+  const arme = /part|armer/i.test(m) && !/rentr|sarm/i.test(m);
+  id("icone").textContent = arme ? "🔒" : "🏠";
+  id("mot").textContent = arme ? "Armé : maison vide" : "Désarmé : tu es à la maison";
+  id("etat").style.outline = "3px solid " + (arme ? "#c62828" : "#2e7d32");
+  id("quand").textContent = t ? "Depuis " + new Date(t * 1000).toLocaleString("fr-CA", {weekday: "long", hour: "2-digit", minute: "2-digit"}) : "";
+}
+function lire() {
+  fetch(SUJET + "/json?poll=1&since=12h").then(r => r.text()).then(x => {
+    const l = x.trim().split("\n").filter(Boolean);
+    if (!l.length) { id("icone").textContent = "❔"; id("mot").textContent = "Aucun ordre depuis 12 h"; id("quand").textContent = ""; return; }
+    const j = JSON.parse(l[l.length - 1]);
+    montrer(j.message || "", j.time);
+  }).catch(() => { id("mot").textContent = "Pas de réseau"; });
+}
+function envoyer(mot) {
+  id("msg").textContent = "Envoi…";
+  fetch(SUJET, {method: "POST", body: mot}).then(r => {
+    if (!r.ok) throw 0;
+    id("msg").textContent = "C'est fait. L'ESP l'applique en moins de 20 secondes.";
+    if (navigator.vibrate) navigator.vibrate(60);
+    lire();
+  }).catch(() => { id("msg").textContent = "Échec : vérifie ta connexion."; });
+}
+id("armer").onclick = () => envoyer("armer");
+id("desarmer").onclick = () => envoyer("désarmer");
+id("th").onclick = () => { const c = document.documentElement.classList.toggle("clair"); try { localStorage.clair = c ? 1 : 0; } catch (e) {} };
+try { if (localStorage.clair == 1) document.documentElement.classList.add("clair"); } catch (e) {}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) lire(); });
+lire(); setInterval(() => { if (!document.hidden) lire(); }, 15000);
+</script>
+</body>
+</html>
