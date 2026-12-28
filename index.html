@@ -15,13 +15,17 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 body{margin:0;min-height:100vh;background:var(--f);color:var(--t);font:18px -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 20px)}
 main{max-width:460px;margin:auto;display:flex;flex-direction:column;gap:18px}
-header{display:flex;justify-content:space-between;align-items:center}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 h1{margin:0;font-size:28px}
-#th{background:var(--c);color:var(--t);border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:15px}
-#etat{background:var(--c);border-radius:22px;padding:26px 18px;text-align:center}
+.p{background:var(--c);color:var(--t);border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:15px}
+#etat{background:var(--c);border-radius:22px;padding:22px 18px;text-align:center}
 #icone{font-size:64px;line-height:1}
 #mot{font-size:24px;font-weight:600;margin-top:10px}
-#quand{color:var(--d);font-size:15px;margin-top:6px}
+#vie{margin-top:8px;font-size:15px;color:var(--d)}
+#vie b{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;background:#777;vertical-align:middle}
+#infos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+#infos div{background:var(--f);border-radius:14px;padding:10px;font-size:14px;color:var(--d)}
+#infos span{display:block;font-size:18px;color:var(--t);font-weight:600;margin-top:3px}
 .b{border:0;border-radius:24px;padding:34px 10px;font:inherit;font-size:30px;font-weight:700;color:#fff}
 #armer{background:#c62828}
 #desarmer{background:#2e7d32}
@@ -29,52 +33,93 @@ h1{margin:0;font-size:28px}
 .b:disabled{background:#55575f!important;color:#c9cad1;opacity:.6}
 #msg{text-align:center;min-height:1.4em;color:var(--d);font-size:16px}
 small{text-align:center;color:var(--d)}
+#reglages{display:none;background:var(--c);border-radius:18px;padding:16px;flex-direction:column;gap:10px}
+#reglages input{user-select:text;-webkit-user-select:text;width:100%;padding:12px;border-radius:10px;border:1px solid #555;background:var(--f);color:var(--t);font:inherit;font-size:16px}
+#reglages button{background:#e95420;color:#fff;border:0;border-radius:12px;padding:12px;font:inherit}
 </style>
 </head>
 <body>
 <main>
-  <header><h1>🛡️ Guardian</h1><button id="th">Clair / sombre</button></header>
-  <section id="etat"><div id="icone">…</div><div id="mot">Lecture…</div><div id="quand"></div></section>
+  <header><h1>🛡️ Guardian</h1><span><button class="p" id="th">☀️/🌙</button> <button class="p" id="rg">⚙</button></span></header>
+  <section id="reglages">
+    <label>Adresse du pont Google<input id="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Clé secrète<input id="cle"></label>
+    <button id="ok">Enregistrer</button>
+  </section>
+  <section id="etat">
+    <div id="icone">…</div><div id="mot">Lecture…</div>
+    <div id="vie"><b></b><span>ESP : on regarde…</span></div>
+    <div id="infos">
+      <div>Dernier mouvement<span id="mouv">–</span></div>
+      <div>Air<span id="air">–</span></div>
+    </div>
+  </section>
   <button class="b" id="armer">🔒 Armer</button>
   <button class="b" id="desarmer">🏠 Désarmer</button>
   <div id="msg"></div>
-  <small>par Mouloud · v1.1</small>
+  <small>par Mouloud · v1.2</small>
 </main>
 <script>
-const SUJET = "https://ntfy.sh/mouloud-maison-7k3q";
 const id = n => document.getElementById(n);
-function montrer(m, t) {
-  const arme = /part|armer/i.test(m) && !/rentr|sarm/i.test(m);
+const lireR = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const ecrireR = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let attendu = null;
+function adresse(extra) {
+  const u = lireR("guardian.url"), c = lireR("guardian.cle");
+  if (!u || !c) return null;
+  return u + (u.includes("?") ? "&" : "?") + "cle=" + encodeURIComponent(c) + extra + "&t=" + Date.now();
+}
+function duree(s) {
+  if (s < 0) return "aucun";
+  if (s < 60) return "il y a " + s + " s";
+  if (s < 3600) return "il y a " + Math.floor(s / 60) + " min";
+  return "il y a " + Math.floor(s / 3600) + " h " + Math.floor(s / 60) % 60 + " min";
+}
+function montrer(j) {
+  const e = j.esp, age = Math.round((j.maintenant - e.quand) / 1000);
+  const vivant = e.quand && age < 70;
+  const arme = e.arme;
   id("icone").textContent = arme ? "🔒" : "🏠";
   id("mot").textContent = arme ? "Armé : maison vide" : "Désarmé : tu es à la maison";
-  id("armer").disabled = arme;
-  id("desarmer").disabled = !arme;
   id("etat").style.outline = "3px solid " + (arme ? "#c62828" : "#2e7d32");
-  id("quand").textContent = t ? "Depuis " + new Date(t * 1000).toLocaleString("fr-CA", {weekday: "long", hour: "2-digit", minute: "2-digit"}) : "";
+  id("vie").querySelector("b").style.background = vivant ? "#43a047" : "#e53935";
+  id("vie").querySelector("span").textContent = !e.quand ? "ESP : jamais vu" : vivant ? "ESP en vie" : "ESP silencieux depuis " + duree(age).replace("il y a ", "");
+  const mv = e.mouv < 0 ? -1 : e.mouv + age;
+  id("mouv").textContent = duree(mv);
+  id("air").textContent = e.air === null ? "–" : e.air;
+  if (attendu !== null && arme === attendu) { attendu = null; id("msg").textContent = "✅ C'est fait : l'ESP a obéi."; if (navigator.vibrate) navigator.vibrate(60); }
+  id("armer").disabled = attendu !== null || arme;
+  id("desarmer").disabled = attendu !== null || !arme;
 }
 function lire() {
-  fetch(SUJET + "/json?poll=1&since=12h").then(r => r.text()).then(x => {
-    const l = x.trim().split("\n").filter(Boolean);
-    if (!l.length) { id("icone").textContent = "❔"; id("mot").textContent = "Aucun ordre depuis 12 h"; id("quand").textContent = ""; return; }
-    const j = JSON.parse(l[l.length - 1]);
-    montrer(j.message || "", j.time);
+  const a = adresse("&action=etat");
+  if (!a) { id("mot").textContent = "Touche ⚙ pour régler"; id("reglages").style.display = "flex"; return; }
+  fetch(a, { cache: "no-store" }).then(r => r.json()).then(j => {
+    if (!j.ok) { id("mot").textContent = j.erreur === "cle" ? "Clé refusée : vérifie ⚙" : "Erreur du pont"; return; }
+    montrer(j);
   }).catch(() => { id("mot").textContent = "Pas de réseau"; });
 }
-function envoyer(mot) {
+function envoyer(action, arme) {
+  const a = adresse("&action=" + action);
+  if (!a) { id("reglages").style.display = "flex"; return; }
   id("msg").textContent = "Envoi…";
-  fetch(SUJET + "/publish?message=" + encodeURIComponent(mot)).then(r => {
-    if (!r.ok) throw 0;
-    id("msg").textContent = "C'est fait. L'ESP l'applique en moins de 20 secondes.";
-    if (navigator.vibrate) navigator.vibrate(60);
-    lire();
-  }).catch(() => { id("msg").textContent = "Échec : vérifie ta connexion."; });
+  fetch(a, { cache: "no-store" }).then(r => r.json()).then(j => {
+    if (!j.ok) throw 0;
+    attendu = arme;
+    id("armer").disabled = id("desarmer").disabled = true;
+    id("msg").textContent = "Ordre envoyé. L'ESP obéit en moins de 30 secondes…";
+    setTimeout(() => { if (attendu !== null) { attendu = null; id("msg").textContent = "L'ESP n'a pas encore répondu. Regarde le point vert."; lire(); } }, 75000);
+  }).catch(() => { id("msg").textContent = "Échec : vérifie ta connexion ou ⚙."; });
 }
-id("armer").onclick = () => envoyer("armer");
-id("desarmer").onclick = () => envoyer("désarmer");
-id("th").onclick = () => { const c = document.documentElement.classList.toggle("clair"); try { localStorage.clair = c ? 1 : 0; } catch (e) {} };
-try { if (localStorage.clair == 1) document.documentElement.classList.add("clair"); } catch (e) {}
+id("armer").onclick = () => envoyer("armer", true);
+id("desarmer").onclick = () => envoyer("desarmer", false);
+id("rg").onclick = () => { const r = id("reglages"); r.style.display = r.style.display === "flex" ? "none" : "flex"; };
+id("url").value = lireR("guardian.url"); id("cle").value = lireR("guardian.cle");
+id("ok").onclick = () => { ecrireR("guardian.url", id("url").value.trim()); ecrireR("guardian.cle", id("cle").value.trim()); id("reglages").style.display = "none"; lire(); };
+id("th").onclick = () => { const c = document.documentElement.classList.toggle("clair"); ecrireR("clair", c ? 1 : 0); };
+if (lireR("clair") == 1) document.documentElement.classList.add("clair");
 document.addEventListener("visibilitychange", () => { if (!document.hidden) lire(); });
-lire(); setInterval(() => { if (!document.hidden) lire(); }, 15000);
+lire(); setInterval(() => { if (!document.hidden) lire(); }, 8000);
 </script>
 </body>
 </html>
